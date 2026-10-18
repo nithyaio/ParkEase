@@ -147,6 +147,7 @@
       }
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -203,16 +204,77 @@
   <footer>
     ParkEase © 2026 · A smarter way to park.
   </footer>
+  
+<script>
+    const SUPABASE_URL = "https://dpzishqejlchqcczkajk.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_jPjRZzlqiKrMJ4ORZYKSTQ_oBFeNmYD";
+  
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+  
+    
+document.getElementById("searchForm").addEventListener("submit", async function(event) {
+  event.preventDefault();
 
-  <script>
-    document.getElementById("searchForm").addEventListener("submit", function(event) {
-      event.preventDefault();
+  const searchTerm = document.getElementById("location").value.trim();
+  const message = document.getElementById("message");
 
-      const location = document.getElementById("location").value.trim();
-      document.getElementById("message").textContent =
-        "Search for " + location + " will be available when parking locations are connected.";
-    });
+  if (!searchTerm) {
+    message.textContent = "Please enter a parking location.";
+    return;
+  }
+
+  message.textContent = "Searching parking locations...";
+
+  const { data: locations, error: locationError } = await supabaseClient
+    .from("parking_locations")
+    .select("id, name, address, city")
+    .eq("is_active", true)
+    .or(`name.ilike.%${searchTerm}%,address.ilike.%${searchTerm}%,city.ilike.%${searchTerm}%`)
+    .limit(10);
+
+  if (locationError) {
+    console.error(locationError);
+    message.textContent = "Unable to search. Please try again.";
+    return;
+  }
+
+  if (!locations || locations.length === 0) {
+    message.textContent = "No parking locations found.";
+    return;
+  }
+
+  const locationIds = locations.map(place => place.id);
+
+  const { data: slots, error: slotsError } = await supabaseClient
+    .from("parking_slots")
+    .select("location_id, slot_number, current_status")
+    .in("location_id", locationIds)
+    .order("slot_number");
+
+  if (slotsError) {
+    console.error(slotsError);
+    message.textContent = "Locations found, but slots could not be loaded.";
+    return;
+  }
+
+  message.textContent = locations.map(place => {
+    const placeSlots = slots.filter(slot => slot.location_id === place.id);
+
+    const slotDetails = placeSlots.length
+      ? placeSlots.map(slot =>
+          `${slot.slot_number}: ${slot.current_status}`
+        ).join(" | ")
+      : "No slots added yet";
+
+    return `${place.name} — ${place.address}, ${place.city}\nParking slots: ${slotDetails}`;
+  }).join("\n\n");
+});
+
   </script>
+  
 
 </body>
 </html>
